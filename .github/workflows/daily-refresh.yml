@@ -6,7 +6,12 @@ on:
     - cron: '0 11 * * *'
     - cron: '0 17 * * *'
     - cron: '0 23 * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      league_id:
+        description: 'Liga individual para una prueba manual (vacío = ciclo completo programado)'
+        required: false
+        type: string
 
 jobs:
   refresh:
@@ -23,9 +28,17 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           BASE_URL: https://footyedge.app
+          REQUESTED_LEAGUE: ${{ inputs.league_id }}
         run: |
           set +e
-          LEAGUES="2 13 11 3 848 39 40 41 42 140 141 135 136 78 79 61 62 88 94 203 144 128 71 253 262 113 103 179 307 164 106 119 98 197 207 218 235 265 268 239 292 332 299"
+          ALL_LEAGUES="2 13 11 3 848 39 40 41 42 140 141 135 136 78 79 61 62 88 94 203 144 128 71 253 262 113 103 179 307 164 106 119 98 197 207 218 235 265 268 239 292 332 299"
+          LEAGUES="$ALL_LEAGUES"
+          if [ -n "${REQUESTED_LEAGUE:-}" ]; then
+            case " $ALL_LEAGUES " in
+              *" $REQUESTED_LEAGUE "*) LEAGUES="$REQUESTED_LEAGUE" ;;
+              *) echo "La liga manual '$REQUESTED_LEAGUE' no está configurada."; exit 1 ;;
+            esac
+          fi
           failures=0
 
           analyze_league() {
