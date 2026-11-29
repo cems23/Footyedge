@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { analyzeMatch } from '@/lib/math/poisson'
 import { calcKelly, calcRankScore } from '@/lib/math/metrics'
-import { getUpcomingFixtures, getTeamStats, getLeagueStats, getOddsForLeagueById, extractOdds, ACTIVE_LEAGUES, LEAGUE_WEIGHTS } from '@/lib/api/football'
+import { getUpcomingFixtures, getTeamStats, getLeagueStats, getFixtureDates, getOddsForLeagueById, extractOdds, ACTIVE_LEAGUES, LEAGUE_WEIGHTS } from '@/lib/api/football'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
@@ -29,7 +29,10 @@ export async function GET(req: NextRequest) {
     const fixtures = await getUpcomingFixtures(league.id, league.season)
     if (!fixtures.length) return NextResponse.json({ success: true, league: league.name, valueBets: 0 })
 
-    const oddsMap: Record<number, any> = league.hasOdds ? await getOddsForLeagueById(league.id, league.season) : {}
+    const fixtureDates = getFixtureDates(fixtures)
+    const oddsEvents = league.hasOdds && fixtureDates.length
+      ? await getOddsForLeagueById(league.id, league.season, fixtureDates)
+      : []
     const leagueStats = await getLeagueStats(league.id, league.season)
     const valueBets: any[] = []
 
@@ -39,7 +42,7 @@ export async function GET(req: NextRequest) {
           getTeamStats(fixture.teams.home.id, league.id, league.season, true),
           getTeamStats(fixture.teams.away.id, league.id, league.season, false),
         ])
-        const oddsEvent = oddsMap[fixture.fixture.id]
+        const oddsEvent = oddsEvents.find((event) => event.fixture_id === fixture.fixture.id)
         const odds = (league.hasOdds && oddsEvent) ? extractOdds(oddsEvent, fixture.teams.home.name, fixture.teams.away.name) : {}
         const matchInput = { home: homeStats, away: awayStats, league: leagueStats, leagueId: league.id, ...odds }
         const analysis = analyzeMatch(matchInput)

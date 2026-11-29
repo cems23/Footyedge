@@ -3,7 +3,7 @@ import { analyzeMatch } from '@/lib/math/poisson'
 import { calcKelly, calcRankScore, getTop5 } from '@/lib/math/metrics'
 import {
   getUpcomingFixtures, getTeamStats, getLeagueStats,
-  getOddsForLeagueById, extractOdds,
+  getFixtureDates, getOddsForLeagueById, extractOdds,
   ACTIVE_LEAGUES, LEAGUE_WEIGHTS,
 } from '@/lib/api/football'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -32,10 +32,11 @@ export async function GET(req: NextRequest) {
       // Pausa entre ligas
       await sleep(3000)
 
-      const [fixtures, oddsEvents] = await Promise.all([
-        getUpcomingFixtures(league.id, league.season, 5),
-        getOddsForLeagueById(league.id, league.season),
-      ])
+      const fixtures = await getUpcomingFixtures(league.id, league.season, 5)
+      const fixtureDates = getFixtureDates(fixtures)
+      const oddsEvents = league.hasOdds && fixtureDates.length
+        ? await getOddsForLeagueById(league.id, league.season, fixtureDates)
+        : []
 
       log.push(`  ✓ ${fixtures.length} fixtures, ${oddsEvents.length} odds events`)
 

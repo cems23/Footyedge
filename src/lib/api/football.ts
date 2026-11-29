@@ -196,7 +196,13 @@ export interface APITeamStats {
 
 import { createServiceClient } from '@/lib/supabase/server'
 
-const CACHE_TTL_HOURS = 12
+// El calendario y las estadísticas cambian lentamente. Mantenerlos un día evita
+// que los cuatro ciclos diarios multipliquen llamadas idénticas a API-Football.
+// Las cuotas usan una ventana distinta y más corta: son el único dato que debe
+// poder refrescarse varias veces durante una jornada.
+const CACHE_TTL_HOURS = 24
+const FIXTURES_CACHE_TTL_HOURS = 24
+const ODDS_CACHE_TTL_HOURS = 6
 
 async function getCached<T>(key: string, ttlHours = CACHE_TTL_HOURS): Promise<T | null> {
   try {
@@ -451,10 +457,10 @@ export async function getUpcomingFixtures(leagueId: number, season: number, next
   const from = today.toISOString().split('T')[0]
   const to = tomorrow.toISOString().split('T')[0]
   const cacheKey = `upcoming_${leagueId}_${season}_${from}_${to}`
-  // Cada batch del pipeline ve el mismo calendario. Una caché breve evita que
-  // dividir una jornada en lotes multiplique llamadas al proveedor, sin volver
-  // obsoletos los cambios de última hora durante demasiado tiempo.
-  let fixtures = await getCached<APIFixture[]>(cacheKey, 1 / 6)
+  // Todos los batches y los cuatro ciclos diarios usan el mismo calendario. El
+  // rango forma parte de la clave, por lo que al cambiar de día se consulta una
+  // ventana nueva sin tener que invalidar nada manualmente.
+  let fixtures = await getCached<APIFixture[]>(cacheKey, FIXTURES_CACHE_TTL_HOURS)
   if (!fixtures) {
     const response = await apf<unknown>('/fixtures', { league: leagueId, season, from, to })
     if (!Array.isArray(response)) throw new Error('API-Football fixtures response is not an array')
@@ -483,26 +489,43 @@ export interface OddsEvent {
   oddsBtts?: number | undefined
 }
 
+/** Las cuotas solo se piden para las fechas que realmente contienen partidos. */
+export function getFixtureDates(fixtures: APIFixture[]): string[] {
+  return Array.from(new Set(
+    fixtures
+      .map((fixture) => fixture.fixture.date.slice(0, 10))
+      .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)),
+  )).sort()
+}
+
 export async function getOddsForLeague(sportKey: string): Promise<OddsEvent[]> {
   // sportKey ya no se usa — extraemos leagueId del contexto
   // Esta función ahora se llama con leagueId directamente
   return []
 }
 
-export async function getOddsForLeagueById(leagueId: number, season: number): Promise<OddsEvent[]> {
+export async function getOddsForLeagueById(
+  leagueId: number,
+  season: number,
+  fixtureDates?: string[],
+): Promise<OddsEvent[]> {
   try {
-    // Buscar odds para hoy y los próximos 2 días
+    // Si la ruta ya conoce los fixtures, no se consulta una liga sin partidos ni
+    // fechas vacías. El fallback conserva compatibilidad con llamadas antiguas.
     const today = new Date()
-    const dates = [0, 1, 2].map(d => {
+    const defaultDates = [0, 1, 2].map(d => {
       const dt = new Date(today)
       dt.setDate(dt.getDate() + d)
       return dt.toISOString().split('T')[0]
     })
+    const dates = Array.from(new Set((fixtureDates?.length ? fixtureDates : defaultDates)
+      .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))).sort()
+    if (!dates.length) return []
     const cacheKey = `odds_${leagueId}_${season}_${dates.join('_')}`
-    const cached = await getCached<OddsEvent[]>(cacheKey, 1 / 6)
+    const cached = await getCached<OddsEvent[]>(cacheKey, ODDS_CACHE_TTL_HOURS)
     if (cached) return cached
 
-    // Las tres fechas son independientes. En serie podían acumular hasta 45 s
+    // Las fechas son independientes. En serie podían acumular hasta 45 s
     // de espera ante una latencia temporal del proveedor; en paralelo el límite
     // queda acotado al timeout de una sola llamada. Los fallos parciales siguen
     // siendo no fatales: simplemente se usan las fechas que respondan.

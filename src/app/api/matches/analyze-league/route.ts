@@ -3,7 +3,7 @@ import { analyzeMatch } from '@/lib/math/poisson'
 import { calcKelly, calcRankScore } from '@/lib/math/metrics'
 import {
   getUpcomingFixtures, getTeamStats, getLeagueStats,
-  getOddsForLeagueById, extractOdds,
+  getFixtureDates, getOddsForLeagueById, extractOdds,
   ACTIVE_LEAGUES, LEAGUE_WEIGHTS,
 } from '@/lib/api/football'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -47,12 +47,13 @@ export async function GET(req: NextRequest) {
   const processedMatchIds: string[] = []  // TODOS los partidos analizados esta corrida, tengan o no value bets — necesario para poder borrar de staging_rankings un pick viejo que ya no califica (ej. filtro de lambda-al-techo bloqueandolo ahora)
 
   try {
-    const [upcomingFixtures, oddsEvents] = await Promise.all([
-      getUpcomingFixtures(league.id, league.season),
-      // Las ligas sin cobertura de cuotas no deben gastar tres consultas de
-      // API-Football ni alargar la función para acabar descartando el resultado.
-      league.hasOdds ? getOddsForLeagueById(league.id, league.season) : Promise.resolve([]),
-    ])
+    const upcomingFixtures = await getUpcomingFixtures(league.id, league.season)
+    // Nunca consultar /odds antes de saber que hay partido: anteriormente cada
+    // liga consumía hasta tres llamadas aun cuando su calendario estaba vacío.
+    const fixtureDates = getFixtureDates(upcomingFixtures)
+    const oddsEvents = league.hasOdds && fixtureDates.length
+      ? await getOddsForLeagueById(league.id, league.season, fixtureDates)
+      : []
     totalFixtures = upcomingFixtures.length
     const fixtures = batchRequested ? upcomingFixtures.slice(offset, offset + batchSize) : upcomingFixtures
     fixtureCount = fixtures.length

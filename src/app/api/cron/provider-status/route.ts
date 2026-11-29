@@ -25,7 +25,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       subscription: readStatusSection(providerStatus.subscription, ['plan', 'end', 'active']),
-      requests: readStatusSection(providerStatus.requests, ['current', 'limit']),
+      // Algunos planes reportan limit_day y otros limit. Exponemos ambos para
+      // que el cron pueda proteger la cuota sin asumir un tipo de suscripción.
+      requests: readStatusSection(providerStatus.requests, ['current', 'limit', 'limit_day']),
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown provider status error'
