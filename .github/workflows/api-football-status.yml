@@ -1,0 +1,21 @@
+name: API-Football Status
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check provider plan and quota
+        shell: bash --noprofile --norc {0}
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BASE_URL: https://footyedge.app
+        run: |
+          response_file=$(mktemp)
+          http_code=$(curl -sS -o "$response_file" -w "%{http_code}" "$BASE_URL/api/cron/provider-status" -H "Authorization: Bearer $CRON_SECRET" --connect-timeout 15 --max-time 30)
+          cat "$response_file"
+          success=$(python3 -c "import json,sys; print(str(json.load(open(sys.argv[1])).get('success') is True).lower())" "$response_file" 2>/dev/null)
+          rm -f "$response_file"
+          [ "$http_code" = "200" ] && [ "$success" = "true" ]
