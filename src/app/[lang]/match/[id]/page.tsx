@@ -733,6 +733,8 @@ export default function MatchPage() {
               lang={lang}
               homeTeam={match.home_team_name}
               awayTeam={match.away_team_name}
+              homeLogo={match.home_team_logo}
+              awayLogo={match.away_team_logo}
             />
           )}
 

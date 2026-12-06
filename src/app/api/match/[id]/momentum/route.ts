@@ -10,6 +10,32 @@ export const maxDuration = 30
 const CACHE_TTL_MS = 5 * 60 * 1000
 const STARTED_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'BT', 'P', 'FT', 'AET', 'PEN'])
 
+type PressureSnapshot = { minute: number; home: number; away: number; capturedAt: string }
+
+function previousPressureSnapshots(payload: unknown): PressureSnapshot[] {
+  if (!payload || typeof payload !== 'object') return []
+  const history = (payload as { pressureHistory?: unknown }).pressureHistory
+  if (!Array.isArray(history)) return []
+  return history.flatMap((value): PressureSnapshot[] => {
+    if (!value || typeof value !== 'object') return []
+    const point = value as Partial<PressureSnapshot>
+    return typeof point.minute === 'number'
+      && Number.isFinite(point.minute)
+      && typeof point.home === 'number'
+      && typeof point.away === 'number'
+      && typeof point.capturedAt === 'string'
+      ? [{ minute: point.minute, home: point.home, away: point.away, capturedAt: point.capturedAt }]
+      : []
+  })
+}
+
+function appendPressureSnapshot(payload: unknown, next: PressureSnapshot): PressureSnapshot[] {
+  // Conservamos un máximo de dos horas de lecturas. Esta historia se forma solo
+  // cuando el usuario mantiene abierto el partido, nunca mediante un barrido.
+  const prior = previousPressureSnapshots(payload).filter((point) => point.minute !== next.minute)
+  return [...prior, next].sort((a, b) => a.minute - b.minute).slice(-24)
+}
+
 function eventType(event: any): MomentumEvent['type'] | null {
   const rawType = String(event.type ?? '').toLowerCase()
   if (rawType === 'goal') return 'goal'
@@ -99,6 +125,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const homeStats = readStats(rawStats, match.home_team_id)
     const awayStats = readStats(rawStats, match.away_team_id)
     const pressure = calculatePressure(homeStats, awayStats)
+    const cachedAt = new Date().toISOString()
+    const pressureHistory = pressure.available && typeof minute === 'number'
+      ? appendPressureSnapshot(cached?.payload, { minute, home: pressure.home, away: pressure.away, capturedAt: cachedAt })
+      : previousPressureSnapshots(cached?.payload)
     const payload = {
       ...base,
       available: true,
@@ -106,8 +136,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       events: events.map((event) => ({ ...event, icon: eventIcon(event) })),
       stats: { home: homeStats, away: awayStats },
       pressure,
+      pressureHistory,
     }
-    const cachedAt = new Date().toISOString()
     const { error } = await service.from('live_momentum_cache').upsert({ match_id: match.id, payload, cached_at: cachedAt }, { onConflict: 'match_id' })
     if (error) throw error
 
