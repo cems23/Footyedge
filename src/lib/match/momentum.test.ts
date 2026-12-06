@@ -23,4 +23,14 @@ describe('match momentum', () => {
     )).toEqual({ home: 50, away: 50, available: false })
     expect(toNumber('61%')).toBe(61)
   })
+
+  test('does not turn ordinary cards or substitutions into a fake momentum swing', () => {
+    expect(buildEventMomentum([
+      { minute: 13, type: 'yellow_card', detail: 'Yellow Card', team: 'away' },
+      { minute: 35, type: 'substitution', detail: 'Substitution 1', team: 'home' },
+    ], 45)).toEqual([
+      { minute: 0, value: 0 },
+      { minute: 45, value: 0 },
+    ])
+  })
 })

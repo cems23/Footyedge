@@ -68,10 +68,12 @@ function getMomentumRead(pressure: MomentumResponse['pressure'] | undefined, hom
   const absolute = Math.abs(difference)
   const team = homeLeading ? homeTeam : awayTeam
   const color = homeLeading ? BLUE : GOLD
-  const strength = absolute >= 36
+  const strength = absolute >= 42
     ? (spanish ? 'DOMINIO CLARO' : 'CLEAR CONTROL')
-    : absolute >= 16
-      ? (spanish ? 'PRESIÓN SUPERIOR' : 'STRONGER PRESSURE')
+    : absolute >= 25
+      ? (spanish ? 'PRESIÓN SOSTENIDA' : 'SUSTAINED PRESSURE')
+      : absolute >= 12
+        ? (spanish ? 'VENTAJA LEVE' : 'SLIGHT EDGE')
       : (spanish ? 'PARTIDO EQUILIBRADO' : 'BALANCED MATCH')
   return {
     team: absolute < 12 ? null : team,
@@ -132,6 +134,8 @@ export function GameMomentum({ matchId, lang, homeTeam, awayTeam }: { matchId: s
   const axisEnd = Math.max(90, minute > 90 ? 120 : 90)
   const chart = chartCoordinates(data?.eventMomentum ?? [], axisEnd)
   const recentEvents = (data?.events ?? []).slice(-8)
+  const decisiveEvents = (data?.events ?? []).filter((event) => event.type === 'goal' || event.type === 'red_card')
+  const hasDecisiveTimeline = decisiveEvents.length > 0
   const freshAt = data?.cachedAt ? new Date(data.cachedAt).toLocaleTimeString(spanish ? 'es-ES' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : null
   const momentumRead = getMomentumRead(data?.pressure, data?.homeTeam ?? homeTeam, data?.awayTeam ?? awayTeam, spanish)
 
@@ -195,29 +199,33 @@ export function GameMomentum({ matchId, lang, homeTeam, awayTeam }: { matchId: s
           </div>
           <div aria-label={spanish ? 'Comparación de presión actual' : 'Current pressure comparison'} style={{ height: 9, borderRadius: 99, overflow: 'hidden', display: 'flex', background: '#091426', marginBottom: 22, boxShadow: 'inset 0 0 0 1px #1a2e4a' }}><div style={{ width: `${data.pressure?.home ?? 50}%`, background: `linear-gradient(90deg, #258dd1, ${BLUE})` }} /><div style={{ flex: 1, background: `linear-gradient(90deg, ${GOLD}, #dc7c00)` }} /></div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6, color: MUTED, fontSize: 10, letterSpacing: 1 }}>
-            <span>{spanish ? 'VENTAJA POR EVENTOS' : 'EVENT ADVANTAGE'}</span>
-            <span>{spanish ? 'AZUL: LOCAL · ORO: VISITANTE' : 'BLUE: HOME · GOLD: AWAY'}</span>
-          </div>
-
-          <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
-            <svg role="img" aria-label={spanish ? 'Curva de impacto de eventos del partido' : 'Match event impact curve'} viewBox={`0 0 ${chart.width} 214`} width="100%" style={{ display: 'block', minWidth: 520, maxHeight: 250 }}>
-              <defs>
-                <linearGradient id="momentum-home" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={BLUE} stopOpacity=".48" /><stop offset="1" stopColor={BLUE} stopOpacity="0" /></linearGradient>
-                <linearGradient id="momentum-away" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={GOLD} stopOpacity="0" /><stop offset="1" stopColor={GOLD} stopOpacity=".38" /></linearGradient>
-              </defs>
-              <rect x={chart.left} y="26" width={chart.width - chart.left - chart.right} height="78" fill={`${BLUE}0d`} /><rect x={chart.left} y="104" width={chart.width - chart.left - chart.right} height="78" fill={`${GOLD}0d`} />
-              {[26, 65, 104, 143, 182].map((y, index) => <line key={y} x1={chart.left} x2={chart.width - chart.right} y1={y} y2={y} stroke={index === 2 ? '#55708f' : '#1a2e4a'} strokeWidth={index === 2 ? 1.2 : 1} />)}
-              {[0, 15, 30, 45, 60, 75, 90].filter(value => value <= axisEnd).map(value => <g key={value}><line x1={chart.x(value)} x2={chart.x(value)} y1={26} y2={182} stroke="#1a2e4a" strokeWidth="1" /><text x={chart.x(value)} y="202" fill="#6b8db5" fontSize="10" textAnchor="middle">{value}'</text></g>)}
-              <line x1={chart.x(45)} x2={chart.x(45)} y1="26" y2="182" stroke="#6b8db5" strokeOpacity=".65" strokeDasharray="3 4" /><text x={chart.x(45)} y="20" fill="#6b8db5" fontSize="9" textAnchor="middle">HT</text>
-              <text x={chart.left + 7} y="40" fill={BLUE} fontSize="10" fontWeight="700">{spanish ? 'VENTAJA LOCAL' : 'HOME EDGE'}</text><text x={chart.left + 7} y="175" fill={GOLD} fontSize="10" fontWeight="700">{spanish ? 'VENTAJA VISITANTE' : 'AWAY EDGE'}</text>
-              <path d={chart.homeArea} fill="url(#momentum-home)" /><path d={chart.awayArea} fill="url(#momentum-away)" />
-              <path d={chart.homeLine} fill="none" stroke={BLUE} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-              <path d={chart.awayLine} fill="none" stroke={GOLD} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
-              {chart.all.slice(1).map((point, index) => <circle key={`${point.minute}-${index}`} cx={chart.x(point.minute)} cy={chart.y(point.value)} r="3.5" fill={point.value >= 0 ? BLUE : GOLD} />)}
-            </svg>
-          </div>
-          <p style={{ color: '#6b8db5', fontSize: 10, margin: '4px 0 20px', lineHeight: 1.6 }}>{spanish ? 'Esta gráfica muestra cómo los eventos confirmados cambiaron la ventaja del partido. La barra superior es la presión calculada con estadísticas en directo; no confundimos una con la otra.' : 'This chart shows how confirmed events changed match advantage. The bar above is live statistical pressure; they are intentionally kept separate.'}</p>
+          {hasDecisiveTimeline ? <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 6, color: MUTED, fontSize: 10, letterSpacing: 1 }}>
+              <span>{spanish ? 'CAMBIOS DECISIVOS DEL PARTIDO' : 'DECISIVE MATCH CHANGES'}</span>
+              <span>{spanish ? 'AZUL: LOCAL · ORO: VISITANTE' : 'BLUE: HOME · GOLD: AWAY'}</span>
+            </div>
+            <div style={{ overflowX: 'auto', paddingBottom: 4 }}>
+              <svg role="img" aria-label={spanish ? 'Curva de impacto de goles y expulsiones' : 'Goal and red-card impact curve'} viewBox={`0 0 ${chart.width} 214`} width="100%" style={{ display: 'block', minWidth: 520, maxHeight: 250 }}>
+                <defs>
+                  <linearGradient id="momentum-home" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={BLUE} stopOpacity=".48" /><stop offset="1" stopColor={BLUE} stopOpacity="0" /></linearGradient>
+                  <linearGradient id="momentum-away" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={GOLD} stopOpacity="0" /><stop offset="1" stopColor={GOLD} stopOpacity=".38" /></linearGradient>
+                </defs>
+                <rect x={chart.left} y="26" width={chart.width - chart.left - chart.right} height="78" fill={`${BLUE}0d`} /><rect x={chart.left} y="104" width={chart.width - chart.left - chart.right} height="78" fill={`${GOLD}0d`} />
+                {[26, 65, 104, 143, 182].map((y, index) => <line key={y} x1={chart.left} x2={chart.width - chart.right} y1={y} y2={y} stroke={index === 2 ? '#55708f' : '#1a2e4a'} strokeWidth={index === 2 ? 1.2 : 1} />)}
+                {[0, 15, 30, 45, 60, 75, 90].filter(value => value <= axisEnd).map(value => <g key={value}><line x1={chart.x(value)} x2={chart.x(value)} y1={26} y2={182} stroke="#1a2e4a" strokeWidth="1" /><text x={chart.x(value)} y="202" fill="#6b8db5" fontSize="10" textAnchor="middle">{value}'</text></g>)}
+                <line x1={chart.x(45)} x2={chart.x(45)} y1="26" y2="182" stroke="#6b8db5" strokeOpacity=".65" strokeDasharray="3 4" /><text x={chart.x(45)} y="20" fill="#6b8db5" fontSize="9" textAnchor="middle">HT</text>
+                <text x={chart.left + 7} y="40" fill={BLUE} fontSize="10" fontWeight="700">{spanish ? 'VENTAJA LOCAL' : 'HOME EDGE'}</text><text x={chart.left + 7} y="175" fill={GOLD} fontSize="10" fontWeight="700">{spanish ? 'VENTAJA VISITANTE' : 'AWAY EDGE'}</text>
+                <path d={chart.homeArea} fill="url(#momentum-home)" /><path d={chart.awayArea} fill="url(#momentum-away)" />
+                <path d={chart.homeLine} fill="none" stroke={BLUE} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                <path d={chart.awayLine} fill="none" stroke={GOLD} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                {chart.all.slice(1).map((point, index) => <circle key={`${point.minute}-${index}`} cx={chart.x(point.minute)} cy={chart.y(point.value)} r="3.5" fill={point.value >= 0 ? BLUE : GOLD} />)}
+              </svg>
+            </div>
+            <p style={{ color: '#6b8db5', fontSize: 10, margin: '4px 0 20px', lineHeight: 1.6 }}>{spanish ? 'Solo aparece cuando un gol o una expulsión cambia de forma material el partido. La presión superior es la señal en directo.' : 'Shown only when a goal or red card materially changes the match. Live pressure is the current signal.'}</p>
+          </> : <div style={{ border: `1px solid ${BORDER}`, borderRadius: 10, padding: '15px 16px', marginBottom: 20, background: '#09172a' }}>
+            <div style={{ color: TEXT, fontWeight: 800, fontSize: 12 }}>{spanish ? 'Sin cambios decisivos todavía' : 'No decisive change yet'}</div>
+            <div style={{ color: MUTED, fontSize: 11, marginTop: 5, lineHeight: 1.55 }}>{spanish ? 'Las amarillas y sustituciones se muestran abajo, pero no se hacen pasar por momentum. Usa la barra de presión y las estadísticas para leer el partido ahora.' : 'Yellow cards and substitutions appear below, but are not presented as momentum. Use the pressure bar and live stats to read the match now.'}</div>
+          </div>}
 
           <div style={{ borderTop: `1px solid ${BORDER}`, borderBottom: `1px solid ${BORDER}`, padding: '12px 0', marginBottom: 18 }}>
             <div style={{ color: '#6b8db5', fontSize: 10, letterSpacing: 1, marginBottom: 10 }}>{spanish ? 'LÍNEA DE EVENTOS' : 'EVENT TIMELINE'}</div>

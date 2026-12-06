@@ -34,11 +34,12 @@ export function buildEventMomentum(events: MomentumEvent[], matchMinute: number 
   for (const event of ordered) {
     if (!event.team) continue
     const side = event.team === 'home' ? 1 : -1
+    // Una amarilla, sustitución o revisión VAR no mide dominio. Incluirlas
+    // fabricaba una curva de "momentum" plana o arbitraria. La línea temporal
+    // solo cambia con eventos que alteran de forma clara el estado competitivo.
     const impact = event.type === 'goal' ? 42
       : event.type === 'red_card' ? -30
-        : event.type === 'yellow_card' ? -6
-          : event.type === 'var' ? 8
-            : 0
+        : 0
     if (!impact) continue
     current = clamp(current + side * impact, -100, 100)
     points.push({ minute: clamp(event.minute, 0, 130), value: current })
